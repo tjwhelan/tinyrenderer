@@ -1,25 +1,20 @@
 #include <cmath>
 #include "tgaimage.h"
+#include "model.h"
+#include "geometry.h"
 #include <iostream>
 #include <fstream>
 #include <string>
 #include <sstream>
+
+constexpr int width  = 800;
+constexpr int height = 800;
 
 constexpr TGAColor white   = {255, 255, 255, 255}; // attention, BGRA order
 constexpr TGAColor green   = {  0, 255,   0, 255};
 constexpr TGAColor red     = {  0,   0, 255, 255};
 constexpr TGAColor blue    = {255, 128,  64, 255};
 constexpr TGAColor yellow  = {  0, 200, 255, 255};
-
-class Point {
-    public:
-    int x;
-    int y;
-    int z;
-    
-    Point(int newX, int newY, int newZ)
-        : x(newX), y(newY), z(newZ) {}
-};
 
 void drawLine(int ax, int ay, int bx, int by, TGAImage &buffer, TGAColor color) {
     bool isSteep = std::abs(ay - by) > std::abs(ax - bx);
@@ -47,72 +42,33 @@ void drawLine(int ax, int ay, int bx, int by, TGAImage &buffer, TGAColor color) 
     }
 }
 
+std::tuple<int,int> project(vec3 v) { // First of all, (x,y) is an orthogonal projection of the vector (x,y,z).
+    return { (v.x + 1.) *  width/2,   // Second, since the input models are scaled to have fit in the [-1,1]^3 world coordinates,
+             (v.y + 1.) * height/2 }; // we want to shift the vector (x,y) and then scale it to span the entire screen.
+}
+
 int main(int argc, char** argv) {
-    constexpr int width  = 800;
-    constexpr int height = 800;
-    TGAImage framebuffer(width, height, TGAImage::RGB);
-    
-    /*
-    int ax =  7, ay =  3;
-    int bx = 12, by = 37;
-    int cx = 62, cy = 53;
-
-    framebuffer.set(ax, ay, white);
-    framebuffer.set(bx, by, white);
-    framebuffer.set(cx, cy, white);
-
-    drawLine(ax, ay, bx, by, framebuffer, red);
-    drawLine(bx, by, cx, cy, framebuffer, green);
-    drawLine(cx, cy, ax, ay, framebuffer, blue);
-    drawLine(ax, ay, cx, cy, framebuffer, yellow);
-    */
-
-    std::ifstream file(argv[1]);
-    std::string line;
-    std::vector<Point> points;
-    std::vector<std::string> faces;
-
-    if (!file.is_open()) {
-        std::cerr << "failed to open file\n";
+    if (argc != 2) {
+        std::cerr << "Usage: " << argv[0] << " obj/model.obj" << std::endl;
         return 1;
     }
 
-    while (std::getline(file, line)) {
-        std::istringstream iss(line);
-        std::string type;
+    Model model(argv[1]);
+    TGAImage framebuffer(width, height, TGAImage::RGB);
 
-        iss >> type;
-
-        if (type == "v") {
-            float x, y, z;
-            if (iss >> x >> y >> z) {
-                Point newPoint(static_cast<int>(width * (x + 1) / 2), static_cast<int>(height * (y + 1) / 2), static_cast<int>((z + 1) / 2 * height));
-                //points.emplace_back(static_cast<int>(width * (x + 1) / 2), static_cast<int>(height * (y + 1) / 2), static_cast<int>((z + 1) / 2 * height));
-                points.emplace_back(newPoint);
-                //framebuffer.set(static_cast<int>(width * (x + 1) / 2), static_cast<int>(height * (y + 1) / 2), white);
-                //framebuffer.set(newPoint.x, newPoint.y, white);
-            }
-        }
-        if (type == "f") {
-            //three lines need to be drawn per face
-            std::string a, b, c;
-            if (iss >> a >> b >> c) {
-                int indexOne = std::stoi(a);
-                int indexTwo = std::stoi(b);
-                int indexThree = std::stoi(c);
-                //std::printf("lines drawn between %d, %d, and %d\n", indexOne, indexTwo, indexThree);
-                Point pOne = points.at(indexOne - 1);
-                Point pTwo = points.at(indexTwo - 1);
-                Point pThree = points.at(indexThree - 1);
-                drawLine(pOne.x, pOne.y, pTwo.x, pTwo.y, framebuffer, red);
-                drawLine(pTwo.x, pTwo.y, pThree.x, pThree.y, framebuffer, red);
-                drawLine(pThree.x, pThree.y, pOne.x, pOne.y, framebuffer, red);
-            }
-        }
+    for (int i=0; i<model.nfaces(); i++) { // iterate through all triangles
+        auto [ax, ay] = project(model.vert(i, 0));
+        auto [bx, by] = project(model.vert(i, 1));
+        auto [cx, cy] = project(model.vert(i, 2));
+        drawLine(ax, ay, bx, by, framebuffer, red);
+        drawLine(bx, by, cx, cy, framebuffer, red);
+        drawLine(cx, cy, ax, ay, framebuffer, red);
     }
 
-    for (Point pnt : points) {
-        framebuffer.set(pnt.x, pnt.y, white);
+    for (int i=0; i<model.nverts(); i++) { // iterate through all vertices
+        vec3 v = model.vert(i);            // get i-th vertex
+        auto [x, y] = project(v);          // project it to the screen
+        framebuffer.set(x, y, white);
     }
 
     framebuffer.write_tga_file("framebuffer.tga");
