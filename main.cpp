@@ -7,8 +7,8 @@
 #include <string>
 #include <sstream>
 
-constexpr int width  = 800;
-constexpr int height = 800;
+constexpr int width  = 64;
+constexpr int height = 64;
 
 constexpr TGAColor white   = {255, 255, 255, 255}; // attention, BGRA order
 constexpr TGAColor green   = {  0, 255,   0, 255};
@@ -54,7 +54,7 @@ double signed_triangle_area(int ax, int ay, int bx, int by, int cx, int cy) {
 }
 
 //modern version con bounding box
-void triangle(int ax, int ay, int bx, int by, int cx, int cy, TGAImage &framebuffer, TGAColor color) {
+void triangle(int ax, int ay, int az, int bx, int by, int bz, int cx, int cy, int cz, TGAImage &framebuffer, TGAColor color) {
     //find bottom left corner coords
     int smallestX = std::min(ax, bx);
     smallestX = std::min(smallestX, cx);
@@ -78,7 +78,10 @@ void triangle(int ax, int ay, int bx, int by, int cx, int cy, TGAImage &framebuf
             double beta  = signed_triangle_area(row, col, cx, cy, ax, ay) / totalArea;
             double gamma = signed_triangle_area(row, col, ax, ay, bx, by) / totalArea;
             if (alpha<0 || beta<0 || gamma<0) continue; // negative barycentric coordinate => the pixel is outside the triangle
-            framebuffer.set(row, col, color);
+            unsigned char z = static_cast<unsigned char>(alpha * az + beta * bz + gamma * cz);
+            if (alpha < 0.1 || beta < 0.1 || gamma < 0.1) {
+                framebuffer.set(row, col, {alpha * 255, beta * 255, gamma * 255});
+            }
         }
     }
 }
@@ -135,7 +138,7 @@ void triangle(int ax, int ay, int bx, int by, int cx, int cy, TGAImage &framebuf
 
 int main(int argc, char** argv) {
     TGAImage framebuffer(width, height, TGAImage::RGB);
-
+    /*
     if (argc != 2) {
         std::cerr << "Usage: " << argv[0] << " obj/model.obj" << std::endl;
         return 1;
@@ -162,6 +165,13 @@ int main(int argc, char** argv) {
         auto [x, y] = project(v);          // project it to the screen
         framebuffer.set(x, y, white);
     }
+    */
+
+    int ax = 17, ay =  4, az =  13;
+    int bx = 55, by = 39, bz = 128;
+    int cx = 23, cy = 59, cz = 255;
+
+    triangle(ax, ay, az, bx, by, bz, cx, cy, cz, framebuffer, white);
 
     framebuffer.write_tga_file("framebuffer.tga");
     return 0;
