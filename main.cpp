@@ -7,8 +7,8 @@
 #include <string>
 #include <sstream>
 
-constexpr int width  = 64;
-constexpr int height = 64;
+constexpr int width  = 800;
+constexpr int height = 800;
 
 constexpr TGAColor white   = {255, 255, 255, 255}; // attention, BGRA order
 constexpr TGAColor green   = {  0, 255,   0, 255};
@@ -42,10 +42,10 @@ void drawLine(int ax, int ay, int bx, int by, TGAImage &buffer, TGAColor color) 
     }
 }
 
-
-std::tuple<int,int> project(vec3 v) { // First of all, (x,y) is an orthogonal projection of the vector (x,y,z).
+std::tuple<int,int,int> project(vec3 v) { // First of all, (x,y) is an orthogonal projection of the vector (x,y,z).
     return { (v.x + 1.) *  width/2,   // Second, since the input models are scaled to have fit in the [-1,1]^3 world coordinates,
-             (v.y + 1.) * height/2 }; // we want to shift the vector (x,y) and then scale it to span the entire screen.
+             (v.y + 1.) * height/2,
+             (v.z + 1.) * 255./2}; // we want to shift the vector (x,y) and then scale it to span the entire screen.
 }
 
 
@@ -54,7 +54,7 @@ double signed_triangle_area(int ax, int ay, int bx, int by, int cx, int cy) {
 }
 
 //modern version con bounding box
-void triangle(int ax, int ay, int az, int bx, int by, int bz, int cx, int cy, int cz, TGAImage &framebuffer, TGAColor color) {
+void triangle(int ax, int ay, int az, int bx, int by, int bz, int cx, int cy, int cz, TGAImage &framebuffer, TGAImage &depthbuffer, TGAColor color) {
     //find bottom left corner coords
     int smallestX = std::min(ax, bx);
     smallestX = std::min(smallestX, cx);
@@ -79,9 +79,10 @@ void triangle(int ax, int ay, int az, int bx, int by, int bz, int cx, int cy, in
             double gamma = signed_triangle_area(row, col, ax, ay, bx, by) / totalArea;
             if (alpha<0 || beta<0 || gamma<0) continue; // negative barycentric coordinate => the pixel is outside the triangle
             unsigned char z = static_cast<unsigned char>(alpha * az + beta * bz + gamma * cz);
-            if (alpha < 0.1 || beta < 0.1 || gamma < 0.1) {
-                framebuffer.set(row, col, {alpha * 255, beta * 255, gamma * 255});
-            }
+            if (depthbuffer.get(row, col).bgra[0] > z) continue;
+            depthbuffer.set(row, col, {z, z, z});
+            framebuffer.set(row, col, color);
+
         }
     }
 }
@@ -138,7 +139,7 @@ void triangle(int ax, int ay, int bx, int by, int cx, int cy, TGAImage &framebuf
 
 int main(int argc, char** argv) {
     TGAImage framebuffer(width, height, TGAImage::RGB);
-    /*
+    TGAImage depthbuffer(width, height, TGAImage::RGB);
     if (argc != 2) {
         std::cerr << "Usage: " << argv[0] << " obj/model.obj" << std::endl;
         return 1;
@@ -147,9 +148,13 @@ int main(int argc, char** argv) {
     Model model(argv[1]);
 
     for (int i=0; i<model.nfaces(); i++) { // iterate through all triangles
-        auto [ax, ay] = project(model.vert(i, 0));
-        auto [bx, by] = project(model.vert(i, 1));
-        auto [cx, cy] = project(model.vert(i, 2));
+        auto[ax, ay, az] = project(model.vert(i, 0));
+        auto[bx, by, bz] = project(model.vert(i, 1));
+        auto[cx, cy, cz] = project(model.vert(i, 2));
+
+        // auto [ax, ay] = project(a);
+        // auto [bx, by] = project(b);
+        // auto [cx, cy] = project(c);
         // drawLine(ax, ay, bx, by, framebuffer, red);
         // drawLine(bx, by, cx, cy, framebuffer, red);
         // drawLine(cx, cy, ax, ay, framebuffer, red);
@@ -157,22 +162,16 @@ int main(int argc, char** argv) {
         for (int i = 0; i < 3; i++) {
             rand[i] = std::rand() % 255;
         }
-        triangle(ax, ay, bx, by, cx, cy, framebuffer, rand);
+        triangle(ax, ay, az, bx, by, bz, cx, cy, cz, framebuffer, depthbuffer, rand);
     }
 
-    for (int i=0; i<model.nverts(); i++) { // iterate through all vertices
-        vec3 v = model.vert(i);            // get i-th vertex
-        auto [x, y] = project(v);          // project it to the screen
-        framebuffer.set(x, y, white);
-    }
-    */
+    // for (int i=0; i<model.nverts(); i++) { // iterate through all vertices
+    //     vec3 v = model.vert(i);            // get i-th vertex
+    //     auto [x, y] = project(v);          // project it to the screen
+    //     framebuffer.set(x, y, white);
+    // }
 
-    int ax = 17, ay =  4, az =  13;
-    int bx = 55, by = 39, bz = 128;
-    int cx = 23, cy = 59, cz = 255;
-
-    triangle(ax, ay, az, bx, by, bz, cx, cy, cz, framebuffer, white);
-
+    depthbuffer.write_tga_file("depthbuffer.tga");
     framebuffer.write_tga_file("framebuffer.tga");
     return 0;
 }
